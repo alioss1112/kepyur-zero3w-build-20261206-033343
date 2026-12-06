@@ -1,0 +1,47 @@
+name: Build Kepyur ZERO 3W SD image
+on:
+  push:
+    paths:
+      - .github/workflows/build.yml
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: 'Armbian ZERO 3 Debian minimal .img.xz download URL'
+        default: 'https://rsync.armbian.com/archive/radxa-zero3/archive/Armbian_26.2.1_Radxa-zero3_trixie_vendor_6.1.115_minimal.img.xz'
+        required: true
+      sha_url:
+        description: 'Official SHA256 checksum URL (must match the image)'
+        default: 'https://rsync.armbian.com/archive/radxa-zero3/archive/Armbian_26.2.1_Radxa-zero3_trixie_vendor_6.1.115_minimal.img.xz.sha'
+        required: true
+      kepyur_ref:
+        description: 'Optional Kepyur commit or tag (blank = main at build time)'
+        required: false
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies and verified base image
+        env:
+          BASE_URL: ${{ inputs.image_url || 'https://rsync.armbian.com/archive/radxa-zero3/archive/Armbian_26.2.1_Radxa-zero3_trixie_vendor_6.1.115_minimal.img.xz' }}
+          SHA_URL: ${{ inputs.sha_url || 'https://rsync.armbian.com/archive/radxa-zero3/archive/Armbian_26.2.1_Radxa-zero3_trixie_vendor_6.1.115_minimal.img.xz.sha' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y parted gdisk e2fsprogs xz-utils curl util-linux
+          curl -fL --retry 3 "$BASE_URL" -o base.img.xz
+          curl -fL --retry 3 "$SHA_URL" -o base.sha
+          python3 -c 'import re; s=open("base.sha").read(); m=re.search(r"\b[0-9a-fA-F]{64}\b",s); assert m, "No SHA256 in official checksum"; print(m[0]+"  base.img.xz")' > verify.sha
+          sha256sum -c verify.sha
+      - name: Build image
+        env:
+          REF: ${{ inputs.kepyur_ref }}
+        run: sudo env KEPYUR_REF="$REF" BUILD_JOBS=2 bash build-image.sh base.img.xz "$PWD/kepyur-zero3w.img.xz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kepyur-zero3w-flash-image
+          path: |
+            kepyur-zero3w.img.xz
+            kepyur-zero3w.img.xz.sha256
+          compression-level: 0
+          if-no-files-found: error
