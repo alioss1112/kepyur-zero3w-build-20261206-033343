@@ -1,0 +1,24 @@
+[Unit]
+Description=Kepyur native analog FPV HDMI receiver
+After=systemd-udev-trigger.service systemd-user-sessions.service
+Conflicts=getty@tty1.service display-manager.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=SDL_VIDEODRIVER=kmsdrm
+Environment=SDL_KMSDRM_REQUIRE_DRM_MASTER=1
+EnvironmentFile=-/etc/default/kepyur-vrx
+ExecStartPre=/usr/local/libexec/kepyur-usb-prepare
+ExecStart=/usr/local/bin/kepyur-vrx
+Restart=always
+RestartSec=3
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
